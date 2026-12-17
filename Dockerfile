@@ -88,7 +88,10 @@ RUN mkdir -p /data /run/roamarr-secrets
 VOLUME ["/data", "/run/roamarr-secrets"]
 EXPOSE 3000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+# /health only checks that the catalog directory exists. /health/deep runs the
+# engine integrity check and a read-only SQL probe, so a rejected index
+# checkpoint fails the container instead of staying "healthy".
+HEALTHCHECK --interval=60s --timeout=20s --start-period=40s --retries=3 \
+    CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/health/deep').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 CMD ["node", "docker-entrypoint.mjs"]

@@ -1,5 +1,40 @@
 import { randomBytes } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+// Keep database files, attachments, and generated secrets unreadable by other
+// users on a shared host. The process umask covers files created after this
+// point; the walk covers files left behind by an older umask.
+process.umask(0o077);
+
+function tightenPrivateTree(dir) {
+	let entries;
+	try {
+		entries = readdirSync(dir, { withFileTypes: true });
+	} catch {
+		return;
+	}
+	for (const entry of entries) {
+		const child = join(dir, entry.name);
+		try {
+			if (entry.isDirectory()) {
+				chmodSync(child, 0o700);
+				tightenPrivateTree(child);
+			} else if (entry.isFile()) {
+				chmodSync(child, 0o600);
+			}
+		} catch {
+			// A file disappearing during boot must not stop startup.
+		}
+	}
+	try {
+		if (statSync(dir).isDirectory()) chmodSync(dir, 0o700);
+	} catch {
+		// The data volume is created later on a brand-new container.
+	}
+}
+
+tightenPrivateTree('/data');
 
 const dataDir = '/run/roamarr-secrets';
 const path = `${dataDir}/credentials.json`;
